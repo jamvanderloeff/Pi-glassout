@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 
 import asyncio
+
+from pygame import Surface
+from pygame.font import Font
 from websockets.asyncio.client import connect
 import pygame
 import json
@@ -26,7 +29,6 @@ async def main():
     pygame.font.init()
 
     screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-    font = pygame.font.SysFont("Arial", 20)
 
     try:
         while True:
@@ -34,12 +36,7 @@ async def main():
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     sys.exit()
-            text_surface = font.render(f"Connecting Glassout at: {host}", True, (255, 255, 255))
-            text_rect = text_surface.get_rect(center=(320, 240))
-            pygame.draw.rect(screen, (0, 0, 0), text_rect)
-            screen.blit(text_surface, text_rect)
-
-            pygame.display.flip()
+            await textMessage(f"Connecting Glassout at: {host}", screen)
 
             async with connect("ws://10.1.1.90:8787/ws?name=demo&appKey=demo&connectionType=viewer") as ws:
                 print("connected")
@@ -63,11 +60,13 @@ async def main():
                         print(template[0]['name'])
                         if template[0]['name'] == myname:
                             print('matching template found')
-                            subscribeRequest = {'type': "subscribe.panel", 'panelId': template[0]['items'][0]['label']}
+                            panelId = template[0]['items'][0]['label'].lower().replace('_','-').replace(' ','-')
+                            subscribeRequest = {'type': "subscribe.panel", 'panelId': panelId}
                             panelX = template[0]['items'][0]['x']
                             panelY = template[0]['items'][0]['y']
                             panelWidth = template[0]['items'][0]['width']
                             panelHeight = template[0]['items'][0]['height']
+                            print(json.dumps(subscribeRequest))
 
                     await ws.send(json.dumps(subscribeRequest))
                     async for message in ws:
@@ -91,6 +90,16 @@ async def main():
         print("exiting")
         pygame.quit()
         sys.exit()
+
+
+async def textMessage(msg, screen):
+    font = pygame.font.SysFont("Arial", 20)
+    text_surface = font.render(msg, True, (255, 255, 255))
+    text_rect = text_surface.get_rect(center=(320, 240))
+    pygame.draw.rect(screen, (0, 0, 0), text_rect)
+    screen.blit(text_surface, text_rect)
+
+    pygame.display.flip()
 
 
 def decode_binary(message):
