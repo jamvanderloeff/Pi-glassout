@@ -4,8 +4,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([Syst
 exit /b
 #>
 
+function Exit-Error {
+	param (
+        [string]$error = "failed"
+    )
+	Write-Host "Error:$error"  -ForegroundColor Red
+    Read-Host -Prompt "Press enter to exit"
+	exit 1
+}
+
+
 
 Write-Host "Setting up RPi config for Glassout viewer" -ForegroundColor Green
+
+#Check config.txt, cmdline.txt, user-data exist
+if (!((Test-Path -Path "config.txt" -PathType Leaf) -and (Test-Path -Path "cmdline.txt" -PathType Leaf) -and (Test-Path -Path "user-data" -PathType Leaf ))) {
+	Exit-Error -error "Pi files missing, Have you put this script on the SD card?"
+}
+#Check user-data-template exits
+if (!(Test-Path -Path "user-data-template" -PathType Leaf)) {
+	Exit-Error -error "user-data-template missing, Have you put that file on the SD card too?"
+}
+
+#This section is display type specific ---
 
 # Append video mode to config.txt
 Add-Content -Path "cmdline.txt" -Value " video=DPI-1:640x480@60,reflect_x" -NoNewline
@@ -13,27 +34,24 @@ Add-Content -Path "cmdline.txt" -Value " video=DPI-1:640x480@60,reflect_x" -NoNe
 # Append composite to DRM driver line + enable_tvout=1
 (Get-Content -Path "config.txt" -Raw) -replace "dtoverlay=vc4-kms-v3d", "dtoverlay=vc4-kms-v3d`ndtoverlay=vc4-kms-dpi-generic`ndtparam=hactive=640,hfp=10,hsync=20,hbp=30`ndtparam=vactive=480,vfp=3,vsync=5,vbp=12`ndtparam=clock-frequency=21000000`ndtparam=hsync-invert=1,vsync-invert=1`nenable_tvout=1`n" | Set-Content -Path "config.txt" -NoNewline
 
-#replace user-config with template, grabbing only user/timezone/keymap
+# ---
+
+
+#replace user-config with template, grabbing the user/timezone/keymap section, extract username and fill in with template
 $template = (Get-Content -Path "user-data-template" -Raw)
 $original = (Get-Content -Path "user-data" -Raw)
+if (!($original -match 'name: "[a-z0-9.-_]+"' )) { Exit-Error -error "Error : Username not found"}
+$username = ($Matches[0] -split '"')[1]
+Write-Host "Username : $username"
 
 $section = $original -match "time[\s\S]+sudo: null"
-#$Matches[0]  | Set-Content -Path "section" -NoNewline
 
 $modified = $template -replace "time[\s\S]+sudo: null", $Matches[0]
+$modified = $modified -replace '\$username', $username
+
 $modified | Set-Content -Path "user-data" -NoNewline
 
-# Add packages
-
-# (Get-Content -Path "user-data" -Raw) -replace "- avahi-daemon", "- avahi-daemon`n- fontconfig`n- git`n- kmscube`n- libegl1`n- libgbm1`n- python3-pip`n- python3-jedi`n- python3-opengl`n- python3-pygame`n- python3-websockets"  | Set-Content -Path "user-data" -NoNewline
-
-# Setup autologin
-
-#(Get-Content -Path "user-data" -Raw).Replace("ssh_pwauth: true", "ssh_pwauth: true`nwrite_files:`n  - path: /etc/systemd/system/getty@tty1.service.d/autologin.conf`n    content: |`n      [Service]`n      ExecStart=`n      ExecStart=-/sbin/agetty --autologin cdu --noclear %I `$TERM")  | Set-Content -Path "user-data" -NoNewline
-
-#(Get-Content -Path "user-data" -Raw).Replace("- [ systemctl, enable, --now, ssh ]", "- [ systemctl, enable, --now, ssh ]`n  - systemctl daemon-reload`n  - systemctl restart getty@tty1.service`n")  | Set-Content -Path "user-data" -NoNewline
-
-# Hacky -- set time on first boot to time when config was edited so that initial update doesn't fail on signature verification before NTP is up
 
 
-Read-Host -Prompt "Press Enter to exit"
+Read-Host -Prompt "Configuration complete, press enter to exit"
+exit 1

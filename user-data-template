@@ -36,13 +36,6 @@ user:
   sudo: null
 ssh_pwauth: true
 write_files:
-  - path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
-    permissions: '0644'
-    owner: root:root
-    content: |
-      [Service]
-      ExecStart=
-      ExecStart=-/sbin/agetty --autologin cdu --noclear %I $TERM
   - path: /tmp/autologin.conf
     permissions: '0644'
     owner: root:root
@@ -50,10 +43,28 @@ write_files:
       [Service]
       ExecStart=
       ExecStart=-/sbin/agetty --autologin cdu --noclear %I $TERM
+  - path: /etc/systemd/system/pi-glassout.service
+    permissions: '0644'
+    owner: root:root
+    content: |
+      [Unit]
+      Description=Pi-glassout display
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=simple
+      User=$username
+      ExecStart=/usr/local/bin/piglassout.py
+      Restart=on-failure
+      RestartSec=2
+      [Install]
+      WantedBy=multi-user.target
 runcmd:
   - systemctl enable --now ssh
   - sudo mkdir /etc/systemd/system/getty@tty1.service.d
   - sudo mv /tmp/autologin.conf /etc/systemd/system/getty@tty1.service.d/autologin.conf
+  - sudo wget https://raw.githubusercontent.com/jamvanderloeff/Pi-glassout/main/display/screen.py -O /usr/local/bin/piglassout.py
+  - sudo chmod a+rx /usr/local/bin/piglassout.py
   - systemctl daemon-reload
   - systemctl restart getty@tty1.service
-  - echo done! 
+  - systemctl enable --now pi-glassout.service
